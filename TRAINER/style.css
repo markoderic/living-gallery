@@ -1,0 +1,49 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #07060c;
+  color: #f4efe6;
+  font-family: Georgia, serif;
+}
+
+main {
+  display: flex;
+  gap: 24px;
+  padding: 16px;
+  align-items: flex-start;
+}
+
+canvas {
+  display: block;
+  border-radius: 8px;
+}
+
+#controls {
+  max-width: 320px;
+  font-size: 15px;
+}
+
+#controls label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+#controls select, #controls button {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 10px;
+  font-size: 16px;
+}
+
+#sample-count-display p {
+  margin: 2px 0;
+  font-size: 18px;
+}
+
+/* Keep the whole video on screen, so the countdown at the bottom is never cut off */
+#stage canvas {
+  height: min(720px, calc(100vh - 32px)) !important;
+  width: auto !important;
+  aspect-ratio: 4 / 3;
+}
