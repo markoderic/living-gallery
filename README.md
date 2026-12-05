@@ -26,13 +26,13 @@ Allow the camera, then stand back far enough that it can see you from your head 
 | Freeze in the statue's pose | Fool the guard when they turn around |
 | Hand to your ear | Audio guide reads about the artwork |
 
-The game plays three statues: David, The Age of Bronze and Discobolus (the discus thrower). They are in `GAMEGAME/artwork.js`. That file also has four more artworks (Statue of Liberty, The Scream, Little Dancer Aged Fourteen and The Thinker) that are switched off because we did not train them. The last line of the file is where you switch them back on.
+The game plays five statues in this order: David, A Nereid, Farnese Hercules, Discobolus (the discus thrower) and The Age of Bronze. They are in `GAMEGAME/artwork.js`. The statue on the pedestal is a simplified picture of the real statue, and that picture is the pose you copy. The pictures are in `GAMEGAME/images`.
 
 Keys for testing: D shows debug numbers, K is keyboard mode (space to step, hold P for a perfect pose, T to start), M mutes, G plays the audio guide, Enter counts as a jumping jack.
 
 ## The trained poses
 
-Every statue is scored two ways. One compares the angles of your arms, legs and torso to the statue's angles. The other is a neural network we trained ourselves on David, The Age of Bronze and Discobolus with the ml5 NeuralNetwork classifier. If the network is at least 80 percent sure you are doing the statue, that counts as a match too. Whichever of the two is more sure wins.
+Every statue is scored by comparing the angles of your arms, legs and torso to the statue's angles. Three of the five statues are also scored a second way: David, Discobolus and The Age of Bronze are recognised by a neural network we trained ourselves with the ml5 NeuralNetwork classifier. If the network is at least 80 percent sure you are doing the statue, that counts as a match too. Whichever of the two is more sure wins. A Nereid and Farnese Hercules are not trained, so they use the angle scoring only.
 
 The model is the 3 files in `GAMEGAME/model`. If they are missing the game still runs with the angle scoring only. Press D in the game to see what the model thinks you are doing.
 
@@ -53,6 +53,7 @@ Train it with the camera where it will be when people play. A model trained in o
 - `GAMEGAME/index.html`: loads p5.js 1.11.1 and ml5.js. Keep p5 on version 1, the code uses preload() which p5 version 2 removed
 - `GAMEGAME/sketch.js`: the game, the gestures and the pose scoring
 - `GAMEGAME/artwork.js`: the statues, their poses and their facts
+- `GAMEGAME/images`: the picture of each statue that stands on the pedestal
 - `GAMEGAME/posedata.js`: turns the body points into numbers for the neural network. The trainer and the game both use it
 - `GAMEGAME/model`: the trained model
 - `TRAINER`: the sketch that records poses and trains the model, adapted from the class ml5 training example
