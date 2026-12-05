@@ -5,7 +5,8 @@
 // turns around, freeze as the artwork on the pedestal next to you.
 //
 // p5.js draws everything; ml5.js bodyPose (MoveNet) tracks the body.
-// Artworks (the pose catalog) live in artwork.js.
+// Artworks (the pose catalog) live in artwork.js. The picture of each
+// statue that the player copies is in images/.
 // Three of the statues are also recognised by a neural network we
 // trained ourselves (model/ folder). See "Custom trained poses" below.
 // =====================================================================
@@ -37,6 +38,7 @@ const CONFIG = {
 const VW = 1280, VH = 720;
 const FLOOR_Y = 600;
 const PEDESTAL = { x: 300, top: 470, w: 190 };
+const STATUE = { h: 300, maxW: 250 };  // size of the statue picture on the pedestal
 const PLAYER_X = 680;
 const GUARD_X = 1080;
 const CAM = { x: VW - 340, y: VH - 260, w: 320, h: 240 };
@@ -145,8 +147,20 @@ function setup() {
   video.hide();
   bodyPose.detectStart(video, gotPoses);
   loadPoseModel();
+  loadStatueImages();
   textFont('Georgia');
   newGame();
+}
+
+// Load the picture of each statue. If one is missing the game still
+// runs and draws that statue as a simple figure instead.
+function loadStatueImages() {
+  for (const art of ARTWORKS) {
+    if (!art.image) continue;
+    loadImage(art.image,
+      img => { art.img = img; },
+      () => console.warn('Could not load ' + art.image + '. Drawing a simple figure for ' + art.title + '.'));
+  }
 }
 
 // Load the neural network we trained. The 3 files come from the Save
@@ -256,7 +270,7 @@ function addMidpoints(pts) {
 }
 
 // =====================================================================
-// Pose helpers (also used by artworks.js)
+// Pose helpers (also used by artwork.js)
 // =====================================================================
 function ok(p) { return p && p.c > CONFIG.minConfidence; }
 function kp(name) { return body && ok(body[name]) ? body[name] : null; }
@@ -265,13 +279,6 @@ function tracking() { return keyboardMode || (body && millis() - lastPoseAt < 70
 function distT(a, b) {
   const p = kp(a), q = kp(b);
   return p && q ? dist(p.x, p.y, q.x, q.y) / torso : null;
-}
-
-// 1 when the wrist is within maxT torso lengths of the target, fading to 0 at twice that.
-function wristNear(wrist, target, maxT) {
-  const d = distT(wrist, target);
-  if (d === null) return 0;
-  return constrain(1 - (d - maxT) / maxT, 0, 1);
 }
 
 // 1 when either wrist is at least marginT torso lengths above the reference point.
@@ -317,9 +324,47 @@ function handAtShoulder() {
   return best;
 }
 
-function handBehindBack(wrist) {
-  if (!kp(wrist)) return 0.85; // hidden behind the body
-  return wristNear(wrist, 'hipMid', 0.45);
+// 1 when a hand is resting on the chest.
+function handOnChest() {
+  const s = kp('shoulderMid'), h = kp('hipMid');
+  if (!s || !h) return 0;
+  const cx = lerp(s.x, h.x, 0.35), cy = lerp(s.y, h.y, 0.35);
+  let best = 0;
+  for (const w of ['left_wrist', 'right_wrist']) {
+    const p = kp(w);
+    if (!p) continue;
+    const d = dist(p.x, p.y, cx, cy) / torso;
+    best = Math.max(best, constrain(1 - (d - 0.35) / 0.3, 0, 1));
+  }
+  return best;
+}
+
+// 1 when a hand is reaching well out to the side of the body.
+function handOutToSide() {
+  const s = kp('shoulderMid');
+  if (!s) return 0;
+  let best = 0;
+  for (const w of ['left_wrist', 'right_wrist']) {
+    const p = kp(w);
+    if (!p) continue;
+    best = Math.max(best, constrain((Math.abs(p.x - s.x) / torso - 0.5) / 0.3, 0, 1));
+  }
+  return best;
+}
+
+// 1 when an elbow sticks out sideways past its shoulder with the arm
+// down, like a hand on the hip.
+function elbowOut() {
+  const mid = kp('shoulderMid');
+  if (!mid) return 0;
+  let best = 0;
+  for (const side of ['left', 'right']) {
+    const s = kp(side + '_shoulder'), e = kp(side + '_elbow');
+    if (!s || !e || e.y < s.y) continue;
+    const out = (Math.abs(e.x - mid.x) - Math.abs(s.x - mid.x)) / torso;
+    best = Math.max(best, constrain(out / 0.22, 0, 1));
+  }
+  return best;
 }
 
 function segAngle(from, to) {
@@ -760,14 +805,20 @@ function drawPedestal(art, dx = 0) {
   textSize(11);
   text(`${art.artist}, ${art.year}`, x - 72, top + 70, 144, 28);
 
-  // The statue itself, drawn from the same numbers the game scores against.
+  // The statue itself: the picture the player copies, standing on the plinth.
+  if (art.img && art.img.width > 1) {
+    const s = Math.min(STATUE.h / art.img.height, STATUE.maxW / art.img.width);
+    const w2 = art.img.width * s, h2 = art.img.height * s;
+    image(art.img, x - w2 / 2, top - 14 - h2, w2, h2);
+    return;
+  }
+  // No picture: draw a figure from the same numbers the game scores against.
   const pts = referencePoints(art);
   const feet = Math.max(pts.left_ankle.y, pts.right_ankle.y);
   const S = 92;
   const oy = top - 14 - feet * S;
-  drawProps(art, pts, x, oy, S, 'back');
   drawFigure(pts, x, oy, S, { fill: COL.marble, shade: COL.marbleShade, line: '#8a8376' });
-  drawProps(art, pts, x, oy, S, 'front');
+  drawProps(art, pts, x, oy, S);
 }
 
 // Build a stick figure (in torso units, hips at 0,0) from an artwork's angles.
@@ -841,47 +892,19 @@ function drawFigure(pts, ox, oy, S, style) {
   noStroke();
 }
 
-const BACK_PROPS = ['swirl', 'rock'];
-
-function drawProps(art, P, ox, oy, S, layer) {
+// Small extras for the simple figure (only used when a picture is missing).
+function drawProps(art, P, ox, oy, S) {
   const at = n => ({ x: ox + P[n].x * S, y: oy + P[n].y * S });
   noStroke();
   for (const prop of art.props || []) {
-    if (BACK_PROPS.includes(prop) !== (layer === 'back')) continue;
-    if (prop === 'torch') {
-      const w = at('left_wrist');
-      fill(COL.marbleShade); rect(w.x - 6, w.y - 28, 12, 30, 3);
-      fill(255, 170, 60, 220); ellipse(w.x, w.y - 40, 26, 36);
-      fill(255, 230, 120); ellipse(w.x, w.y - 36, 12, 18);
-    } else if (prop === 'tablet') {
-      const w = at('right_wrist');
-      fill(COL.marbleShade); rect(w.x - 30, w.y - 34, 26, 44, 3);
-    } else if (prop === 'sling') {
+    if (prop === 'sling') {
       const w = at('left_wrist'), e = at('left_elbow');
       stroke('#8a8376'); strokeWeight(3); noFill();
       bezier(w.x, w.y, w.x + 30, w.y + 40, e.x + 10, e.y + 60, at('left_hip').x - 10, at('left_hip').y + 20);
       noStroke();
-    } else if (prop === 'swirl') {
-      // The Scream's swirling sky behind the figure.
-      noFill();
-      for (let i = 0; i < 4; i++) {
-        stroke(i % 2 ? 'rgba(255,120,40,0.45)' : 'rgba(60,110,200,0.4)');
-        strokeWeight(5);
-        const y = oy - S * 2.6 + i * 18;
-        bezier(ox - 110, y, ox - 40, y - 30, ox + 40, y + 30, ox + 110, y);
-      }
-      noStroke();
-    } else if (prop === 'tutu') {
-      const lh = at('left_hip'), rh = at('right_hip');
-      fill(250, 245, 235, 220);
-      triangle(lh.x - 34, lh.y + 26, rh.x + 34, rh.y + 26, (lh.x + rh.x) / 2, lh.y - 14);
     } else if (prop === 'disc') {
       const w = at('left_wrist');
       fill(COL.marbleShade); ellipse(w.x - 6, w.y, 34, 30);
-    } else if (prop === 'rock') {
-      const lk = at('left_knee'), rk = at('right_knee');
-      const h = at('hipMid');
-      fill('#7d7568'); rect(Math.min(lk.x, rk.x) + 10, h.y - 4, Math.abs(rk.x - lk.x) - 20, 40, 10);
     }
   }
 }

@@ -1,8 +1,11 @@
 // =====================================================================
 // THE ARTWORK CATALOG
 // Each artwork is one recognized pose. To add or tune an artwork, edit
-// this file only; sketch.js reads everything from here.
+// this file only; sketch.js reads everything from here. The game plays
+// them in the order they are listed.
 //
+// image: the simplified picture of the statue that stands on the
+//   pedestal. This is what the player copies. The files are in images/.
 // pose: the direction of each body segment, in degrees, as seen on the
 //   (mirrored) screen. 0 = pointing right, 90 = pointing down,
 //   180 = pointing left, -90 = pointing up.
@@ -16,40 +19,24 @@
 // lean: how far the torso tilts from upright (degrees, + = toward screen right).
 // legWeight: how much the legs count (default 0.6; arms count 1).
 // extra(): an optional extra check that returns 0..1 (for things angles
-//   alone miss, like "hands on the face"). It counts for 35% of the score.
+//   alone miss, like "hand on your hip"). It counts for 35% of the score.
 // trained: true means this pose is also one of the labels in our custom
 //   trained neural network (model/ folder, made with ../TRAINER). If the
 //   network recognises the pose, that counts as a match too. The id has
-//   to be one of TRAINED_LABELS in posedata.js.
-// The same numbers draw the reference statue on the pedestal, so what
-// players see is exactly what they are scored against.
+//   to be one of TRAINED_LABELS in posedata.js. Statues without it are
+//   scored with the angles only.
+// If a picture can't be loaded, the game draws a simple figure from the
+// pose numbers instead (props are for that figure).
 // =====================================================================
 
-const ALL_ARTWORKS = [
-  {
-    id: 'liberty',
-    title: 'Statue of Liberty',
-    artist: 'Frédéric Auguste Bartholdi',
-    year: '1886',
-    place: 'Liberty Island, New York',
-    cue: 'Raise one arm straight up like a torch. Bend the other arm and hold it against your chest like a tablet.',
-    pose: { lUpper: -100, lFore: -95, rUpper: 80, rFore: -130, lThigh: 95, lShin: 90, rThigh: 85, rShin: 90 },
-    lean: 0,
-    props: ['torch', 'tablet'],
-    extra: () => anyWristAbove('nose', 0.45),
-    facts: [
-      'A gift from the people of France, dedicated in 1886.',
-      'Gustave Eiffel, of Eiffel Tower fame, designed the iron skeleton inside.',
-      'Her copper skin was once shiny brown. It turned green as it weathered.',
-      'The tablet reads JULY IV MDCCLXXVI: July 4, 1776.',
-    ],
-  },
+const ARTWORKS = [
   {
     id: 'david',
     title: 'David',
     artist: 'Michelangelo',
     year: '1501–1504',
     place: "Galleria dell'Accademia, Florence",
+    image: 'images/david.png',
     cue: 'Stand with your weight on one leg. Bring one hand up to your shoulder and let the other arm hang down.',
     pose: { lUpper: 100, lFore: -70, rUpper: 86, rFore: 88, lThigh: 92, lShin: 90, rThigh: 74, rShin: 100 },
     lean: 4,
@@ -64,60 +51,42 @@ const ALL_ARTWORKS = [
     ],
   },
   {
-    id: 'scream',
-    title: 'The Scream',
-    artist: 'Edvard Munch',
-    year: '1893',
-    place: 'National Museum & Munch Museum, Oslo',
-    cue: 'Bring both hands up to the sides of your face, elbows out. Look horrified!',
-    pose: { lUpper: 120, lFore: -55, rUpper: 60, rFore: -125, lThigh: 92, lShin: 90, rThigh: 88, rShin: 90 },
-    lean: 0,
-    props: ['swirl'],
-    extra: () => (wristNear('left_wrist', 'nose', 0.45) + wristNear('right_wrist', 'nose', 0.45)) / 2,
-    facts: [
-      'Not a statue at all: tonight it has escaped from its frame.',
-      'Munch made several versions: paintings, pastels and prints.',
-      'Two different versions were stolen, in 1994 and 2004. Both came back.',
-      'Munch wrote that he felt "an infinite scream passing through nature".',
-    ],
-  },
-  {
-    id: 'bronze',
-    title: 'The Age of Bronze',
-    artist: 'Auguste Rodin',
-    year: '1877',
-    place: 'Musée Rodin, Paris',
-    cue: 'Rest one hand on top of your head. Bend your other arm and hold that fist up next to your shoulder.',
-    pose: { lUpper: -110, lFore: -20, rUpper: 75, rFore: -80, lThigh: 92, lShin: 90, rThigh: 78, rShin: 98 },
+    id: 'nereid',
+    title: 'A Nereid',
+    artist: 'Attributed to Giuseppe Mazzuoli',
+    year: 'c. 1705–1715',
+    place: 'National Gallery of Art, Washington',
+    image: 'images/nereid.png',
+    cue: 'Hold one arm across your chest. Reach your other arm out to the side with your palm up.',
+    pose: { lUpper: 115, lFore: -8, rUpper: 57, rFore: 22, lThigh: 86, lShin: 96, rThigh: 94, rShin: 88 },
     lean: 0,
     props: [],
-    trained: true,
-    extra: () => 0.5 * anyWristAbove('nose', 0.15) + 0.5 * handAtShoulder(),
+    legWeight: 0.4, // her legs are hidden under the cloth, so the arms matter most
+    extra: () => 0.5 * handOnChest() + 0.5 * handOutToSide(),
     facts: [
-      'The model was Auguste Neyt, a 22 year old Belgian soldier.',
-      'It looked so real that critics accused Rodin of making a mold of the model\'s body.',
-      'He used to hold a spear in his raised hand. Rodin took it away before showing the statue.',
-      'It was first shown in Brussels in 1877, then at the Salon in Paris.',
+      'In Greek myth the Nereids were the 50 sea nymphs, daughters of the sea god Nereus.',
+      'She was carved from Carrara marble in the early 1700s.',
+      'The sea monster at her feet also helps hold up the weight of the marble.',
+      'The twists of cloth across her body make her look like she is moving.',
     ],
   },
   {
-    id: 'dancer',
-    title: 'Little Dancer Aged Fourteen',
-    artist: 'Edgar Degas',
-    year: 'c. 1878–1881',
-    place: 'Casts in museums worldwide',
-    cue: 'Clasp your hands behind your back, lift your chin, and put one foot forward, turned out.',
-    pose: { lUpper: 110, lFore: 45, rUpper: 70, rFore: 135, lThigh: 95, lShin: 92, rThigh: 80, rShin: 74 },
+    id: 'hercules',
+    title: 'Farnese Hercules',
+    artist: 'Glykon of Athens',
+    year: 'early 3rd century AD',
+    place: 'National Archaeological Museum, Naples',
+    image: 'images/hercules.png',
+    cue: 'Put one hand on your hip with your elbow out. Bend your other arm and hold that fist up at your chest.',
+    pose: { lUpper: 124, lFore: 48, rUpper: 70, rFore: -130, lThigh: 94, lShin: 86, rThigh: 78, rShin: 82 },
     lean: 0,
-    props: ['tutu'],
-    // Hands behind the back are often hidden from the camera, which is fine:
-    // a hidden hand counts as "behind your back".
-    extra: () => (handBehindBack('left_wrist') + handBehindBack('right_wrist')) / 2,
+    props: [],
+    extra: () => 0.5 * elbowOut() + 0.5 * handAtShoulder(),
     facts: [
-      'The model was Marie van Goethem, a student at the Paris Opera Ballet.',
-      'Degas showed her in 1881 sculpted in wax, with a real tutu and a real hair ribbon.',
-      'Critics were shocked by how realistic she looked.',
-      'The bronze copies you see today were cast after Degas died.',
+      'It is a huge Roman marble copy of a lost Greek bronze, probably by Lysippos.',
+      'He stands over 3 metres (about 10 feet) tall.',
+      'He leans on his club. Behind his back he hides the golden apples of the Hesperides.',
+      'It was dug up in 1546 in the ruins of the Baths of Caracalla in Rome.',
     ],
   },
   {
@@ -126,6 +95,7 @@ const ALL_ARTWORKS = [
     artist: 'Myron',
     year: 'c. 460–450 BC',
     place: 'Roman copies in Rome and London',
+    image: 'images/discobolus.png',
     cue: 'Bend your knees, swing one arm back and up behind you, and reach the other hand down toward the opposite knee.',
     pose: { lUpper: -155, lFore: -150, rUpper: 115, rFore: 105, lThigh: 110, lShin: 78, rThigh: 62, rShin: 98 },
     lean: 18,
@@ -141,28 +111,23 @@ const ALL_ARTWORKS = [
     ],
   },
   {
-    id: 'thinker',
-    title: 'The Thinker',
+    id: 'bronze',
+    title: 'The Age of Bronze',
     artist: 'Auguste Rodin',
-    year: '1880 (enlarged 1904)',
+    year: '1877',
     place: 'Musée Rodin, Paris',
-    cue: 'Crouch low or sit on a chair. Rest your elbow near your knee and put your chin on your hand.',
-    pose: { lUpper: 95, lFore: 60, rUpper: 105, rFore: -100, lThigh: 135, lShin: 80, rThigh: 45, rShin: 100 },
+    image: 'images/bronze.png',
+    cue: 'Rest one hand on top of your head. Bend your other arm and hold that fist up next to your shoulder.',
+    pose: { lUpper: -110, lFore: -20, rUpper: 75, rFore: -80, lThigh: 92, lShin: 90, rThigh: 78, rShin: 98 },
     lean: 0,
-    props: ['rock'],
-    legWeight: 1.2, // the crouch is what sets it apart
-    extra: () => 0.5 * Math.max(wristNear('left_wrist', 'nose', 0.45), wristNear('right_wrist', 'nose', 0.45)) + 0.5 * (1 - legsStraight()),
+    props: [],
+    trained: true,
+    extra: () => 0.5 * anyWristAbove('nose', 0.15) + 0.5 * handAtShoulder(),
     facts: [
-      'He was first called The Poet, and was meant to show Dante.',
-      'He sat at the top of a huge doorway called The Gates of Hell.',
-      'Rodin enlarged him in 1904 and he became famous on his own.',
-      'There are more than 20 full-size bronze casts around the world.',
+      'The model was Auguste Neyt, a 22 year old Belgian soldier.',
+      'It looked so real that critics accused Rodin of making a mold of the model\'s body.',
+      'He used to hold a spear in his raised hand. Rodin took it away before showing the statue.',
+      'It was first shown in Brussels in 1877, then at the Salon in Paris.',
     ],
   },
 ];
-
-// The game only plays the statues we trained the neural network on:
-// David, The Age of Bronze and Discobolus. The other artworks above
-// still work with the angle scoring. To play all of them, change this
-// line to: const ARTWORKS = ALL_ARTWORKS;
-const ARTWORKS = ALL_ARTWORKS.filter(art => art.trained);
